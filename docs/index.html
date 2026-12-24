@@ -188,7 +188,7 @@
         <button class="mode-btn" data-pane="pane-shopify" type="button">03 Shopify JSON -&gt; CSV</button>
       </nav>
 
-      <a class="cta" href="https://mhrmsg.github.io/b2b-intel-hub/" target="_blank" rel="noopener">16 Live MCP Endpoints</a>
+      <a class="cta" href="https://apify.com/mhrmsg" target="_blank" rel="noopener">5 Public MCP Endpoints</a>
     </header>
 
     <!-- Pane 1: llms.txt Studio -->
@@ -208,7 +208,7 @@
           <label for="siteRoutes">Core Routes (One per line: Title | URL | Description)</label>
           <textarea class="mono" id="siteRoutes" rows="6">3D Miniature City Homepage | https://mhrmsg.com/ | Interactive Three.js pen-and-wash miniature world &amp; 2004 forest desk
 Self-Hosted Projects &amp; Infra | https://mhrmsg.com/projects/ | 14 self-hosted model gateways, edge utilities &amp; telemetry services
-Open MCP &amp; GEO Data Hub | https://mhrmsg.github.io/b2b-intel-hub/ | 16 Model Context Protocol endpoints for Claude, Cursor &amp; n8n</textarea>
+Open MCP &amp; GEO Data Hub | https://mhrmsg.github.io/b2b-intel-hub/ | Open-source Model Context Protocol configurations &amp; 5 public Apify Store endpoints</textarea>
         </div>
 
         <div class="div-line"></div>
@@ -226,9 +226,9 @@ Open MCP &amp; GEO Data Hub | https://mhrmsg.github.io/b2b-intel-hub/ | 16 Model
 
       <div class="upsell-strip">
         <div class="upsell-text">
-          <strong>Have a 50–200 page documentation site or <code>sitemap.xml</code>?</strong> Browser CORS prevents client-side tabs from crawling multi-page websites. Run our hosted cloud crawler (<code>mhrmsg/website-to-llms-txt-geo-crawler-mcp</code>) to compile both <code>/llms.txt</code> and <code>/llms-full.txt</code> automatically.
+          <strong>Local Browser Mode:</strong> Compiles specification-compliant <code>/llms.txt</code> indices entirely client-side with zero data uploaded. Note: Google Search does not use <code>/llms.txt</code> as a ranking signal; pair with valid <code>sitemap.xml</code>, canonical links, and server-rendered HTML.
         </div>
-        <a class="cta" href="https://apify.com/mhrmsg" target="_blank" rel="noopener" style="white-space:nowrap;">Run Multi-Page Cloud Crawler -&gt;</a>
+        <a class="text-link" href="https://github.com/mhrmsg/llms-txt-generator" target="_blank" rel="noopener" style="white-space:nowrap;">View Open-Source Repo -&gt;</a>
       </div>
     </section>
 
@@ -267,9 +267,9 @@ Disallow: /
 
       <div class="upsell-strip">
         <div class="upsell-text">
-          <strong>Running an SEO/GEO agency?</strong> Batch-score 100 client or prospect domains (`0–100` GEO Readiness Score across `robots.txt`, `/llms.txt`, `sitemap.xml`, JSON-LD &amp; SSR word density) via <code>mhrmsg/ai-search-geo-readiness-auditor-mcp</code>.
+          <strong>Search vs. Training Nuance:</strong> Disallowing <code>GPTBot</code> opts out of OpenAI model training while still permitting ChatGPT Search citations when <code>OAI-SearchBot</code> is allowed. Avoid disabling CDN security globally unless specific search bots are blocked.
         </div>
-        <a class="cta" href="https://apify.com/mhrmsg" target="_blank" rel="noopener" style="white-space:nowrap;">Batch Audit 100 Domains -&gt;</a>
+        <a class="text-link" href="https://github.com/mhrmsg/llms-txt-generator" target="_blank" rel="noopener" style="white-space:nowrap;">RFC 9309 Reference -&gt;</a>
       </div>
     </section>
 
@@ -317,9 +317,9 @@ Disallow: /
 
       <div class="upsell-strip">
         <div class="upsell-text">
-          <strong>Need to spy on 30 competitor Shopify catalogs or qualify 100 DTC brands by installed apps (Klaviyo, Gorgias, Judge.me) &amp; median price tier?</strong> Use <code>mhrmsg/shopify-competitor-catalog-spy-mcp</code> and <code>mhrmsg/shopify-b2b-store-qualifier-apps-mcp</code>.
+          <strong>Variant-Level Accuracy:</strong> Discounts are calculated strictly per variant ID (<code>compare_at_price &gt; price</code> on the same variant) so multi-size products never show false cross-variant markdowns. All parsing runs locally in your browser.
         </div>
-        <a class="cta" href="https://apify.com/mhrmsg" target="_blank" rel="noopener" style="white-space:nowrap;">Launch Cloud Shopify Spy -&gt;</a>
+        <a class="text-link" href="https://github.com/mhrmsg/llms-txt-generator" target="_blank" rel="noopener" style="white-space:nowrap;">Source &amp; Examples -&gt;</a>
       </div>
     </section>
 
@@ -390,26 +390,47 @@ Disallow: /
       function auditRobots() {
         const txt = robotsIn.value;
         const cfManaged = /Cloudflare Managed/i.test(txt);
-        const blocked = [];
-        let uas = [];
-        let hadRule = false;
+        const groups = [];
+        let cur = null;
+        let seenRule = false;
         txt.split(/\r?\n/).forEach((raw) => {
           const l = raw.split('#')[0].trim();
-          if (!l) { uas = []; hadRule = false; return; }
-          const mUa = l.match(/^User-agent:\s*(.+)$/i);
-          if (mUa) { if (hadRule) { uas = []; hadRule = false; } uas.push(mUa[1].trim()); return; }
-          const mDis = l.match(/^Disallow:\s*(.*)$/i);
-          if (mDis) {
-            hadRule = true;
-            if (mDis[1].trim() === '/') {
-              uas.forEach((u) => BOTS.forEach((b) => { if (u.toLowerCase() === b.toLowerCase() && !blocked.includes(b)) blocked.push(b); }));
-            }
+          if (!l) { cur = null; seenRule = false; return; }
+          const idx = l.indexOf(':');
+          if (idx === -1) return;
+          const k = l.slice(0, idx).trim().toLowerCase();
+          const v = l.slice(idx + 1).trim();
+          if (k === 'user-agent') {
+            if (!cur || seenRule) { cur = { agents: [], rules: [] }; groups.push(cur); seenRule = false; }
+            if (v) cur.agents.push(v.toLowerCase());
+          } else if ((k === 'allow' || k === 'disallow') && cur) {
+            seenRule = true;
+            if (k === 'disallow' && v === '') return;
+            cur.rules.push({ type: k, pattern: v });
           }
         });
+        function isBotBlocked(bot) {
+          const bl = bot.toLowerCase();
+          const spec = groups.filter((g) => g.agents.includes(bl));
+          const app = spec.length ? spec : groups.filter((g) => g.agents.includes('*'));
+          let best = null, bestLen = -1;
+          app.forEach((g) => g.rules.forEach((r) => {
+            if ('/'.startsWith(r.pattern.replace(/\*.*$/, ''))) {
+              if (r.pattern.length > bestLen || (r.pattern.length === bestLen && r.type === 'allow')) {
+                best = r; bestLen = r.pattern.length;
+              }
+            }
+          }));
+          return best ? best.type === 'disallow' : false;
+        }
+        const blocked = BOTS.filter(isBotBlocked);
+        const note = blocked.includes('GPTBot') && !blocked.includes('OAI-SearchBot')
+          ? '\nNote: GPTBot (training) is disallowed while OAI-SearchBot (ChatGPT Search) remains allowed.'
+          : '';
         const status = blocked.length
-          ? 'WARNING: ' + blocked.length + ' search/AI crawlers are BLOCKED (' + blocked.join(', ') + ')' + (cfManaged ? ' via Cloudflare Managed robots.txt!' : '!')
-          : 'PASS (100/100): Zero search or AI citation bots blocked.';
-        robotsOut.value = status + '\n\n# Recommended AI-Search & SEO Friendly robots.txt:\nUser-agent: *\nAllow: /\n\n# Explicitly welcome AI Search Citation & Traditional Engines\nUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: ClaudeBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Baiduspider\nAllow: /\n';
+          ? 'DETECTED: ' + blocked.length + ' crawlers disallowed on / (' + blocked.join(', ') + ')' + (cfManaged ? ' [Cloudflare Managed section present]' : '') + note
+          : 'OPEN: All 10 checked search & AI crawlers are allowed on /.';
+        robotsOut.value = status + '\n\n# Example robots.txt allowing search citations (OAI-SearchBot, PerplexityBot, Googlebot) while keeping full control:\nUser-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n';
       }
       robotsIn.addEventListener('input', auditRobots);
       auditRobots();
